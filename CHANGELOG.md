@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-25
+
 ### Added
 
 - **Takedown notices are deleted from live destinations.** While live forwarding runs (menu, `--live` or web dashboard), every enabled pair's destination is searched at start and once a day for messages showing "This message couldn't be displayed on your device due to copyright infringement." or "This channel can't be displayed because it violated Telegram's Terms of Service.", and they are deleted for everyone. Each deletion is logged. Live Forward also no longer forwards such messages.
