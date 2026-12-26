@@ -19,5 +19,11 @@ DEFAULT_CHUNK_SIZE = 500  # Messages per chunk when retrieving from Telegram
 DEFAULT_BATCH_SIZE = 50  # Messages to process before saving progress
 DELETE_BATCH_SIZE = 100  # Telegram's max message IDs per delete request
 CONNECTION_RETRY_DELAYS = (5, 15, 30, 60)  # Seconds between retries while offline
+TAKEDOWN_SWEEP_INTERVAL = 24 * 60 * 60  # Seconds between destination sweeps
+# Messages containing one of these are deleted from live destinations.
+TAKEDOWN_NOTICES = (
+    "This message couldn't be displayed on your device due to copyright infringement.",
+    "This channel can't be displayed because it violated Telegram's Terms of Service.",
+)
 MAX_LIVE_SEND_ATTEMPTS = 5  # Refusals before live forwarding drops a message
 MAX_FLOOD_WAIT_RETRIES = 3  # Times a queued send waits out a FloodWait and retries

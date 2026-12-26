@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 
 from telethon import TelegramClient
@@ -10,6 +11,7 @@ from source.service.Forward import Forward
 from source.service.MessageQueue import MessageQueue
 from source.service.MessageService import MessageService
 from source.service.PhraseWatcher import PhraseWatcher
+from source.service.TakedownCleaner import TakedownCleaner
 from source.utils.Console import Terminal
 from source.utils.Constants import SESSION_PREFIX_PATH
 from source.utils.SessionLock import SessionLock
@@ -46,6 +48,7 @@ class Telegram:
 
         self.status = "Idle"
         self._live_forward: Forward | None = None
+        self._cleaner_task: asyncio.Task | None = None
 
     @classmethod
     async def create(cls, credentials):
@@ -144,6 +147,12 @@ class Telegram:
             return False
         self._live_forward = Forward(self.client, forward_config, self.queue)
         self._live_forward.add_events()
+        cleaner = TakedownCleaner(
+            self.client,
+            self.queue,
+            [config.destinationID for config in forward_config.values()],
+        )
+        self._cleaner_task = asyncio.create_task(cleaner.run())
         self.status = "Live forwarding"
         return True
 
@@ -153,6 +162,9 @@ class Telegram:
             return False
         self._live_forward.remove_events()
         self._live_forward = None
+        if self._cleaner_task:
+            self._cleaner_task.cancel()
+            self._cleaner_task = None
         self.status = "Idle"
         return True
 
