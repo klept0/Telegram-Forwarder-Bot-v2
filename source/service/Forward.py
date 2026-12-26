@@ -9,6 +9,7 @@ from rich.markup import escape
 
 from source.service.ForwardProgress import ForwardProgress
 from source.service.HistoryService import HistoryService
+from source.service.LiveProgress import LiveProgress
 from source.service.MessageForwardService import MessageForwardService
 from source.service.MessageQueue import MessageQueue
 from source.utils.Console import Terminal
@@ -26,6 +27,7 @@ class Forward:
         self.forward_config_map = forward_config_map
         self.queue = queue
         self.history = HistoryService()
+        self.live = LiveProgress()
         self.message_forward = MessageForwardService(
             client, queue=self.queue, reply_resolver=self._handle_reply
         )
@@ -64,7 +66,7 @@ class Forward:
                 return
             if self._catching_up:
                 self._live_seen.add((event.chat_id, event.message.id))
-            await self._forward_message(destination_id, event.message)
+            await self._send_live(event.chat_id, destination_id, [event.message])
         except Exception as e:
             console.print(
                 f"[bold red]Error handling message:[/bold red] {escape(str(e))}"
@@ -79,32 +81,48 @@ class Forward:
                 self._live_seen.update(
                     (event.chat_id, message.id) for message in event.messages
                 )
-            await self._forward_album(destination_id, event.messages)
+            await self._send_live(event.chat_id, destination_id, event.messages)
         except Exception as e:
             console.print(
                 f"[bold red]Error handling album:[/bold red] {escape(str(e))}"
             )
 
+    async def _send_live(
+        self, source: int, destination_id: int, messages: list[Message]
+    ) -> None:
+        """Queue one message or album, tracking its outcome in `self.live`."""
+        ids = [message.id for message in messages]
+
+        def on_settled() -> None:
+            self.live.sent(source, destination_id, ids)
+
+        def on_error(error: Exception) -> None:
+            self.live.send_failed(source, destination_id, ids, error)
+
+        self.live.begin(source, destination_id, ids)
+        if len(messages) == 1:
+            await self._forward_message(
+                destination_id, messages[0], on_error=on_error, on_settled=on_settled
+            )
+        else:
+            await self._forward_album(
+                destination_id, messages, on_error=on_error, on_settled=on_settled
+            )
+
     async def catch_up(self) -> int:
         """Forward messages posted while live forwarding was not running.
 
-        For each source, resumes after the newest source message already
-        recorded in history for its destination, up to the newest message at
-        call time. Call it after add_events(): anything newer is left to the
-        live handlers. Messages that already have a history mapping are
-        skipped, so one the live handler sent during catch-up isn't sent
-        twice. A source with no history is skipped, so a new config never
-        forwards a whole chat. Returns the number of messages forwarded.
+        For each source, first retries live sends that failed earlier, then
+        resumes after the last message live forwarding dealt with, up to the
+        newest message at call time. Call it after add_events(): anything
+        newer is left to the live handlers. Messages that already have a
+        history mapping are skipped. A pair that has never run live starts
+        from its newest message, so it never forwards a backlog. Returns the
+        number of messages queued.
         """
-        # Read every resume point before the first await: once handlers run,
-        # a live send would move a later source's newest mapping past its gap.
-        resume_points = {
-            source: self._last_forwarded_id(source, config.destinationID)
-            for source, config in self.forward_config_map.items()
-        }
         self._catching_up = True
         try:
-            total = await self._catch_up_sources(resume_points)
+            total = await self._catch_up_sources()
         finally:
             self._catching_up = False
             self._live_seen.clear()
@@ -114,47 +132,76 @@ class Forward:
             )
         return total
 
-    async def _catch_up_sources(self, resume_points: dict) -> int:
+    async def _catch_up_sources(self) -> int:
         total = 0
         for source, config in self.forward_config_map.items():
             destination_id = config.destinationID
             try:
-                last_id = resume_points[source]
-                if not last_id:
-                    console.print(
-                        f"[dim]No forward history for {source}; skipping catch-up[/dim]"
+                last_id = self.live.resume_point(source, destination_id)
+                failed_ids = self.live.failed_ids(source, destination_id)
+                if failed_ids:
+                    total += await self._retry_failed_live(
+                        source, destination_id, failed_ids
                     )
-                    continue
                 latest = await self.client.get_messages(source, limit=1)
-                if not latest or latest[0].id <= last_id:
-                    continue
-                upper_id = latest[0].id
-                console.print(
-                    f"[bold blue]Catching up {source}: messages after "
-                    f"{last_id} up to {upper_id}[/bold blue]"
-                )
-                total += await self._catch_up_source(
-                    source, destination_id, last_id, upper_id
-                )
+                upper_id = latest[0].id if latest else 0
+                if last_id is None:
+                    console.print(
+                        f"[dim]First live run for {source}; starting from its "
+                        "newest message[/dim]"
+                    )
+                elif upper_id > last_id:
+                    console.print(
+                        f"[bold blue]Catching up {source}: messages after "
+                        f"{last_id} up to {upper_id}[/bold blue]"
+                    )
+                    total += await self._catch_up_source(
+                        source, destination_id, last_id, upper_id, set(failed_ids)
+                    )
+                # Not reached on an error, so the next start covers this gap.
+                self.live.mark_caught_up(source, destination_id, upper_id)
             except Exception as e:
                 console.print(
                     f"[bold red]Catch-up failed for {source}:[/bold red] {escape(str(e))}"
                 )
         return total
 
-    def _last_forwarded_id(self, source: int, destination_id: int) -> int:
-        """Newest source message ID with a history mapping to destination_id."""
-        return max(
-            (
-                source_msg_id
-                for (src, source_msg_id, dest) in self.history.get_all_mappings()
-                if src == source and dest == destination_id
-            ),
-            default=0,
-        )
+    async def _retry_failed_live(
+        self, source: int, destination_id: int, failed_ids: list[int]
+    ) -> int:
+        """Queue live sends that failed earlier; returns how many."""
+        fetched = await self.client.get_messages(source, ids=failed_ids)
+        messages = [m for m in fetched or [] if m is not None]
+        found = {message.id for message in messages}
+        gone = [i for i in failed_ids if i not in found]
+        if gone:
+            self.live.forget_failed(source, destination_id, gone)
+        for unit in self._group_albums(messages):
+            await self._send_live(source, destination_id, unit)
+        return len(messages)
+
+    @staticmethod
+    def _group_albums(messages: list[Message]) -> list[list[Message]]:
+        """Split messages into units to send: single messages and albums."""
+        units: list[list[Message]] = []
+        for message in messages:
+            if (
+                units
+                and message.grouped_id
+                and units[-1][-1].grouped_id == message.grouped_id
+            ):
+                units[-1].append(message)
+            else:
+                units.append([message])
+        return units
 
     async def _catch_up_source(
-        self, source: int, destination_id: int, last_id: int, upper_id: int
+        self,
+        source: int,
+        destination_id: int,
+        last_id: int,
+        upper_id: int,
+        already_retried: set[int],
     ) -> int:
         cursor_id = last_id
         album: list[Message] = []
@@ -173,6 +220,8 @@ class Forward:
                     break
                 if isinstance(message, ServiceMessage):
                     continue  # joins, pins etc. can't be forwarded
+                if message.id in already_retried:
+                    continue
                 if self.history.get_mapping(source, message.id, destination_id):
                     continue
                 # Taken by a live handler since catch-up began; it is queued
@@ -181,18 +230,18 @@ class Forward:
                     continue
                 grouped_id = message.grouped_id
                 if album and album[-1].grouped_id != grouped_id:
-                    await self._send_history_unit(destination_id, album, 0)
+                    await self._send_live(source, destination_id, album)
                     sent += len(album)
                     album = []
                 if grouped_id:
                     album.append(message)
                 else:
-                    await self._send_history_unit(destination_id, [message], 0)
+                    await self._send_live(source, destination_id, [message])
                     sent += 1
             if len(chunk) < DEFAULT_CHUNK_SIZE:
                 break
         if album:
-            await self._send_history_unit(destination_id, album, 0)
+            await self._send_live(source, destination_id, album)
             sent += len(album)
         return sent
 
@@ -436,18 +485,7 @@ class Forward:
             return
         # Deleted messages come back as None; there is nothing left to retry.
         messages = [m for m in fetched or [] if m is not None]
-        unit: list[Message] = []
-        for message in messages:
-            same_album = (
-                unit
-                and message.grouped_id
-                and unit[-1].grouped_id == message.grouped_id
-            )
-            if unit and not same_album:
-                await self._send_history_unit(destination_id, unit, 0)
-                unit = []
-            unit.append(message)
-        if unit:
+        for unit in self._group_albums(messages):
             await self._send_history_unit(destination_id, unit, 0)
 
     async def _send_history_unit(
@@ -776,13 +814,19 @@ class Forward:
         message: Message,
         reply_to: int | None = None,
         on_error=None,
+        on_settled=None,
     ) -> None:
+        def on_sent(source_message: Message, sent_message) -> None:
+            self._on_message_sent(source_message, sent_message)
+            if on_settled:
+                on_settled()
+
         try:
             await self.message_forward.forward_message(
                 destination_id,
                 message,
                 reply_to,
-                on_sent=self._on_message_sent,
+                on_sent=on_sent,
                 on_error=on_error,
             )
         except Exception as e:
@@ -796,16 +840,20 @@ class Forward:
         messages: list[Message],
         reply_to: int | None = None,
         on_error=None,
+        on_settled=None,
     ) -> None:
+        def on_sent(source_messages: list[Message], sent_messages) -> None:
+            self._on_album_sent(source_messages, sent_messages, destination_id)
+            if on_settled:
+                on_settled()
+
         try:
             await self.message_forward.forward_album(
                 destination_id,
                 messages,
                 None,
                 reply_to,
-                on_sent=lambda source_messages, sent_messages: self._on_album_sent(
-                    source_messages, sent_messages, destination_id
-                ),
+                on_sent=on_sent,
                 on_error=on_error,
             )
         except Exception as e:

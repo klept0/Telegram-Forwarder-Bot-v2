@@ -5,7 +5,7 @@ from telethon.errors import FloodWaitError
 from rich.markup import escape
 
 from source.utils.Console import Terminal
-from source.utils.Constants import MAX_FLOOD_WAIT_RETRIES
+from source.utils.Constants import CONNECTION_RETRY_DELAYS, MAX_FLOOD_WAIT_RETRIES
 
 console = Terminal.console
 
@@ -73,20 +73,34 @@ class MessageQueue:
                 self.current_task = None
 
     async def _run_with_flood_retry(self, func, args):
-        """Run a queued task, waiting out Telegram rate limits instead of
-        dropping the task.
+        """Run a queued task, waiting out Telegram rate limits and short
+        connection losses instead of dropping the task.
 
         Telethon already sleeps through short flood waits on its own
         (`flood_sleep_threshold`, 60s by default) and raises FloodWaitError
         for longer ones; without this the message would just be logged and
         lost.
         """
-        for attempt in range(MAX_FLOOD_WAIT_RETRIES + 1):
+        flood_waits = 0
+        connection_losses = 0
+        while True:
             try:
                 return await func(*args)
-            except FloodWaitError as e:
-                if attempt == MAX_FLOOD_WAIT_RETRIES:
+            except ConnectionError as e:
+                # Telethon reconnects in the background; give it time.
+                if connection_losses == len(CONNECTION_RETRY_DELAYS):
                     raise
+                delay = CONNECTION_RETRY_DELAYS[connection_losses]
+                connection_losses += 1
+                console.print(
+                    f"[bold yellow]Connection problem ({escape(str(e))}); retrying "
+                    f"{self.current_task} in {delay}s[/bold yellow]"
+                )
+                await asyncio.sleep(delay)
+            except FloodWaitError as e:
+                if flood_waits == MAX_FLOOD_WAIT_RETRIES:
+                    raise
+                flood_waits += 1
                 console.print(
                     f"[bold yellow]Rate limited by Telegram; waiting {e.seconds}s "
                     f"before retrying {self.current_task}[/bold yellow]"

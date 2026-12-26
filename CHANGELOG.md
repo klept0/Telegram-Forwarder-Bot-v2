@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Live Forward catches up after a restart.** When Live Forward starts from the menu or with `--live`, it first forwards what each source posted since the last message it forwarded. A source with no forward history is skipped, so a new pair never forwards a whole chat. Live forwarding started from the web dashboard doesn't catch up.
+- **Live Forward catches up after a restart.** When Live Forward starts from the menu or with `--live`, it first forwards what each source posted since live forwarding last handled a message. A pair that has never run live starts from its newest message, so it never forwards a whole chat. Live forwarding started from the web dashboard doesn't catch up.
 - **A log line per live forward.** Live mode printed only startup, catch-up and error lines, so `logs/live.log` couldn't show whether anything was forwarded. It now prints one timestamped line per forwarded message or album, e.g. `2026-11-16 17:15:06 Forwarded message 1138433 from -1001234567890 as 86396 in -1009876543210`. Bulk history runs stay quiet; they have their own progress output.
 - **One process per Telegram session.** The menu, `--live` and the web dashboard used to open the same session file together, which failed with "database is locked" and made them compete for updates. The second process to connect is now refused with "This Telegram session is already in use by another process". The lock is a `.lock` file next to the session and is dropped when the process ends.
 
@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A failed live send was lost.** Catch-up resumed after the newest message in `history.json`, so when one message failed and a later one was sent, a restart never went back for the first. Failed live sends are now saved in `resources/live_state.json` and retried on the next start. A message Telegram itself refuses 5 times is dropped, with a log line.
+- **Catch-up could forward a large backlog.** Past Forward and Live Forward shared one history, so starting Live after a Past Forward of an old date range forwarded everything posted since that range. Live Forward now keeps its own resume point per source and destination in `resources/live_state.json`. **On the first start after this update there is no saved resume point yet, so that one start doesn't catch up.**
+- **Queued sends were dropped during a short connection loss.** They are now retried after 5, 15, 30 and 60 seconds.
 - `requirements.txt` pinned `aiofiles~=1.0`, a version that was never published, so `pip install -r requirements.txt` and the Docker build failed. It now pins `aiofiles~=25.1`.
 - **Tests wrote to the real data files.** Running the test suite added fake mappings to `resources/history.json`. Tests now use temporary paths for history, progress and sessions.
 - **A new date range could start past unforwarded messages.** A progress entry saved by an older version (keyed by the bare source ID) was applied to every run for that source. It now applies only to a run with no date range, media filter or keyword.
