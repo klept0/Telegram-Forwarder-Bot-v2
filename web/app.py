@@ -36,6 +36,15 @@ load_dotenv()
 # an open API.
 API_KEY = os.getenv("API_KEY")
 
+# Only one process can use a Telegram session. Set WEB_CONNECT_TELEGRAM=false
+# when the dashboard runs beside the live bot, so that after a reboot it can't
+# take the session first and keep the bot from starting.
+CONNECT_TELEGRAM = os.getenv("WEB_CONNECT_TELEGRAM", "true").strip().lower() not in (
+    "0",
+    "false",
+    "no",
+)
+
 
 async def verify_api_key(x_api_key: Optional[str] = Header(default=None)) -> None:
     if not API_KEY:
@@ -106,6 +115,11 @@ app_start_time = datetime.now()
 async def lifespan(app: FastAPI):
     """Application lifespan manager."""
     global telegram_client
+
+    if not CONNECT_TELEGRAM:
+        print("WEB_CONNECT_TELEGRAM is off; leaving Telegram to the live bot.")
+        yield
+        return
 
     # Startup: reuse a session created by the CLI (`python main.py`). The web
     # dashboard never prompts for a login code itself, so this only succeeds

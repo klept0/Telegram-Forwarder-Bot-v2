@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The dashboard can run beside the live bot.** With `WEB_CONNECT_TELEGRAM=false` it never connects to Telegram, so it can start automatically without taking the session from the bot. Forwarding configurations can still be viewed and edited. The default is unchanged.
+
 ### Fixed
 
 - **Takedown notices waited behind the forward backlog.** Deletions went through the same queue as forwards, and only after the whole destination had been searched, so a backlog or rate limit held them up for hours. They now run on their own, while the search is still going. The log also shows when a search starts, and how many messages it checked and deleted.

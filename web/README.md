@@ -29,6 +29,12 @@ reuses that session. Only one process can use an account at a time, so stop
 the menu or `python main.py --live` before you start the dashboard. Otherwise
 it starts without a Telegram connection and shows "Not Initialized".
 
+To keep the dashboard running beside the live bot, set
+`WEB_CONNECT_TELEGRAM=false`. It then never takes the Telegram session, so the
+bot can always start. You can still view and edit forwarding configurations
+(restart the bot to apply them); listing chats, keyword forwarding and
+starting or stopping live forwarding are unavailable.
+
 ## Quick Start
 
 1. Install dependencies:
