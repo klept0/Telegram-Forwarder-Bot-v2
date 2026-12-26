@@ -29,6 +29,12 @@ reuses that session. Only one process can use an account at a time, so stop
 the menu or `python main.py --live` before you start the dashboard. Otherwise
 it starts without a Telegram connection and shows "Not Initialized".
 
+To keep the dashboard running beside the live bot, set
+`WEB_CONNECT_TELEGRAM=false`. It then never takes the Telegram session, so the
+bot can always start. You can still view and edit forwarding configurations
+(restart the bot to apply them); listing chats, keyword forwarding and
+starting or stopping live forwarding are unavailable.
+
 ## Quick Start
 
 1. Install dependencies:
@@ -82,6 +88,33 @@ it starts without a Telegram connection and shows "Not Initialized".
 ### Keyword Forwarding
 
 - `POST /api/keyword-forward` - Forward messages, optionally filtered by keyword (omit it to forward everything in range) — supports date range, timezone, dry-run, and (with a date range) resumes without re-forwarding what was already sent. `limit` is 1 to 5000 (default 500); a date-ranged run that reaches it stops, and the next run continues from there. Invalid dates, a start date after the end date, an unknown timezone or an out-of-range `limit` return `422`
+
+Example keyword forward (only `source_id` and `destination_id` are required):
+
+```bash
+curl -X POST http://localhost:8000/api/keyword-forward \
+  -H "X-API-Key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{
+        "source_id": -1001234567890,
+        "destination_id": -1009876543210,
+        "keyword": "invoice",
+        "limit": 500,
+        "start_date": "2026-06-01",
+        "end_date": "2026-06-30",
+        "timezone_name": "UTC",
+        "dry_run": true
+      }'
+# {"message": "Keyword run completed: 12 messages previewed for keyword 'invoice'."}
+```
+
+Omit `keyword` to forward everything in the range. `limit` (default 500,
+1 to 5000) caps how many messages one run handles; see
+[Which option do I use?](../README.md#which-option-do-i-use) for what happens at the
+limit. Chat IDs come from `GET /api/chats`.
+
+The request is rejected with `422` when a date isn't `YYYY-MM-DD`,
+`start_date` is after `end_date`, `timezone_name` isn't an IANA name, or
+`limit` is out of range.
 
 ## Development
 
