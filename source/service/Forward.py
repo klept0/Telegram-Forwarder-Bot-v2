@@ -12,6 +12,7 @@ from source.service.HistoryService import HistoryService
 from source.service.LiveProgress import LiveProgress
 from source.service.MessageForwardService import MessageForwardService
 from source.service.MessageQueue import MessageQueue
+from source.service.TakedownCleaner import is_takedown_notice
 from source.utils.Console import Terminal
 from source.utils.Constants import DEFAULT_CHUNK_SIZE, DEFAULT_BATCH_SIZE
 from source.utils.DateUtils import DateUtils
@@ -59,7 +60,7 @@ class Forward:
 
     async def message_handler(self, event: events.NewMessage.Event) -> None:
         try:
-            if event.grouped_id:
+            if event.grouped_id or is_takedown_notice(event.message):
                 return
             destination_id = self._get_destination_id(event.chat_id)
             if not destination_id:
@@ -75,13 +76,14 @@ class Forward:
     async def album_handler(self, event: events.Album.Event) -> None:
         try:
             destination_id = self._get_destination_id(event.chat_id)
-            if not destination_id:
+            messages = [m for m in event.messages if not is_takedown_notice(m)]
+            if not destination_id or not messages:
                 return
             if self._catching_up:
                 self._live_seen.update(
-                    (event.chat_id, message.id) for message in event.messages
+                    (event.chat_id, message.id) for message in messages
                 )
-            await self._send_live(event.chat_id, destination_id, event.messages)
+            await self._send_live(event.chat_id, destination_id, messages)
         except Exception as e:
             console.print(
                 f"[bold red]Error handling album:[/bold red] {escape(str(e))}"
@@ -220,7 +222,7 @@ class Forward:
                     break
                 if isinstance(message, ServiceMessage):
                     continue  # joins, pins etc. can't be forwarded
-                if message.id in already_retried:
+                if message.id in already_retried or is_takedown_notice(message):
                     continue
                 if self.history.get_mapping(source, message.id, destination_id):
                     continue

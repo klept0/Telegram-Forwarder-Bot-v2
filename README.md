@@ -156,6 +156,18 @@ message, so it doesn't forward a whole chat, whatever Past Forward has sent
 before. A message that Telegram refuses 5 times is dropped. Live forwarding
 started from the web dashboard doesn't catch up.
 
+**Takedown notices are deleted automatically.** While live forwarding runs,
+the bot searches each destination when it starts and once a day after that.
+It permanently deletes, for everyone, any message that contains or is shown
+as one of these notices, whoever posted it:
+
+- "This message couldn't be displayed on your device due to copyright infringement."
+- "This channel can't be displayed because it violated Telegram's Terms of Service."
+
+Deleting other people's posts needs admin rights in the destination. Each
+deletion is logged. Source chats are never touched. To change the list, edit
+`TAKEDOWN_NOTICES` in `source/utils/Constants.py`.
+
 History runs show progress against a total. For a whole chat it is the chat's
 message count. For a date range or a resumed run it is an **estimate** from
 the message IDs, a little high when messages were deleted. A dry run gives the
