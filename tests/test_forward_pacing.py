@@ -8,6 +8,7 @@ import pytest
 from source.core.Telegram import Telegram
 from source.service.MessageForwardService import MessageForwardService
 from source.service.MessageQueue import MessageQueue
+from source.service.MessageService import MessageService
 
 TELEGRAM_HOURLY_LIMIT = 2000
 
@@ -73,3 +74,13 @@ async def test_messages_and_albums_are_paced():
     await queue.join()
     await queue.stop()
     assert [call.args for call in queue.pace_forward.await_args_list] == [(1,), (3,)]
+
+
+@pytest.mark.asyncio
+async def test_keyword_forwards_are_paced():
+    queue = MagicMock(pace_forward=AsyncMock())
+    client = AsyncMock()
+    service = MessageService(client, MagicMock(), queue=queue)
+    await service._forward_message(-1, MagicMock(id=1))
+    queue.pace_forward.assert_awaited_once_with(1)
+    client.forward_messages.assert_awaited_once()

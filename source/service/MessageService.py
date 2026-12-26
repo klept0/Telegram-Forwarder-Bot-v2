@@ -198,6 +198,8 @@ class MessageService:
 
     async def _forward_message(self, destination_id, message, reply_to=None):
         _ = reply_to
+        if self.queue:
+            await self.queue.pace_forward(1)
         await self.client.forward_messages(destination_id, message)
 
     @staticmethod
