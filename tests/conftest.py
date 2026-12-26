@@ -38,6 +38,10 @@ def isolate_data_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "source.service.ForwardProgress.FORWARD_PROGRESS_FILE_PATH",
         str(tmp_path / "forward_progress.json"),
     )
+    monkeypatch.setattr(
+        "source.service.LiveProgress.LIVE_STATE_FILE_PATH",
+        str(tmp_path / "live_state.json"),
+    )
     # Session and session-lock files too.
     monkeypatch.setattr(
         "source.core.Telegram.SESSION_PREFIX_PATH", str(tmp_path / "session_")

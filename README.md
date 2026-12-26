@@ -150,10 +150,11 @@ How replies and albums are handled:
   forwarded.
 
 When Live Forward starts from the menu or with `--live`, it first forwards
-what each source posted since the last message it forwarded. A source that
-has never been forwarded has nothing to catch up on, so a new pair doesn't
-forward a whole chat. Live forwarding started from the web dashboard doesn't
-catch up.
+what each source posted since live forwarding last ran, and retries live
+sends that failed. A pair that has never run live starts from its newest
+message, so it doesn't forward a whole chat, whatever Past Forward has sent
+before. A message that Telegram refuses 5 times is dropped. Live forwarding
+started from the web dashboard doesn't catch up.
 
 History runs show progress against a total. For a whole chat it is the chat's
 message count. For a date range or a resumed run it is an **estimate** from
@@ -352,7 +353,8 @@ project folder, so they survive rebuilds. The dashboard is published on
 | `resources/chats.json` | Chat list from **List Chats** | Run **List Chats** again |
 | `resources/forwardConfig.json` | Saved source → destination pairs | Saved forwarding settings are lost |
 | `resources/forward_progress.json` | Resume points for history forwards, and the messages to retry | The next run starts from the beginning |
-| `resources/history.json` | Source → destination message IDs, used to thread replies and to catch up after a restart | Replies to earlier forwards aren't threaded, and Live Forward doesn't catch up |
+| `resources/history.json` | Source → destination message IDs, used to thread replies and skip messages already sent | Replies to earlier forwards aren't threaded |
+| `resources/live_state.json` | Where Live Forward got to for each pair, and the live sends to retry | The next Live Forward start doesn't catch up |
 | `resources/history.jsonl` | Mappings added since the bot last started; merged into `history.json` on the next start | The newest mappings are lost |
 | `logs/phrase_*.md` | Phrase-watch output | Recreated on the next match |
 | `.env` | Web dashboard settings | The dashboard refuses API requests |
@@ -365,7 +367,7 @@ All of these are gitignored.
 | :-- | :-- |
 | A chat is missing from the picker, or the picker is empty | Run **List Chats** to refresh the saved list. |
 | `Rate limited by Telegram; waiting Ns before retrying…` | Normal. The bot waits as long as Telegram asks and retries (up to 3 times). Leave it running. |
-| `Queue Worker Error (message(chat=…, id=…))` | That one message failed, often because the source chat restricts saving content. Past Forward and Forward Media Files try it again on the next run of the same range. |
+| `Queue Worker Error (message(chat=…, id=…))` | That one message failed, often because the source chat restricts saving content. Past Forward and Forward Media Files try it again on the next run of the same range, Live Forward on its next start. |
 | `This Telegram session is already in use by another process` | The menu, `--live` (or the startup task) or the dashboard already uses this account. Stop it, then start again. |
 | `Stopped at the N-message limit` | Keyword Search + Forward reached its maximum. Run it again to continue. |
 | Re-running a range forwards nothing | That range already completed. Use **Clear Forward Progress Cache** to redo it. |

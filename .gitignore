@@ -216,6 +216,7 @@ resources/history.jsonl
 resources/ignoreChats.json
 resources/wantedUser.json
 resources/forward_progress.json
+resources/live_state.json
 sessions/
 sessions.zip
 media/

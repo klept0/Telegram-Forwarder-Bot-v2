@@ -1,5 +1,5 @@
 """Live Forward catch-up: messages posted while the bot was down are forwarded
-on the next start, resuming after the newest message recorded in history."""
+on the next start, resuming after the last message live forwarding handled."""
 
 from unittest.mock import AsyncMock, MagicMock
 
@@ -37,6 +37,8 @@ def _forward(tmp_path, monkeypatch, chat, mapped_ids):
     forward = Forward(client, {SOURCE: config}, queue=None)
     for message_id in mapped_ids:
         forward.history.add_mapping(SOURCE, message_id, DEST, 5000 + message_id)
+    if mapped_ids:
+        forward.live._pair(SOURCE, DEST).last_id = max(mapped_ids)
     forward._forward_message = AsyncMock()
     forward._forward_album = AsyncMock()
     return forward

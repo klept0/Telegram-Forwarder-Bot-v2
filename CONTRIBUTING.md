@@ -122,6 +122,9 @@ telegram-forwarder-bot-v2/
 
 - **Live mode:** Telethon event handlers receive new messages → the send
   queue → paced forwarding, with Telegram flood waits waited out and retried.
+- **Live catch-up:** `LiveProgress` keeps a resume point and the failed sends
+  per source → destination pair in `live_state.json`. The resume point never
+  passes a message that is still queued. History-mode runs don't touch it.
 - **History mode:** messages are fetched oldest-first in chunks, filtered by
   date, media and keyword, grouped into albums, and queued for sending.
   Progress is saved only after queued sends have completed, and files are

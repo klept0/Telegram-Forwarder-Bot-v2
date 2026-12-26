@@ -173,14 +173,13 @@ async def test_catch_up_skips_message_a_live_handler_already_queued():
     history = [_message(i) for i in range(1, 5)]
     client = AsyncMock()
     forward = Forward(client, {SOURCE: MagicMock(destinationID=DEST)}, None)
-    forward.history.add_mapping(SOURCE, 1, DEST, 10)
-    forward._send_history_unit = AsyncMock(return_value=0)
+    forward.live._pair(SOURCE, DEST).last_id = 1
+    forward._forward_message = AsyncMock()
 
     async def get_messages(_source, limit=None, min_id=0, **_kwargs):
         if limit == 1:
             # A live message arrives while catch-up is working out its range.
             event = MagicMock(chat_id=SOURCE, grouped_id=None, message=history[2])
-            forward._forward_message = AsyncMock()
             await forward.message_handler(event)
             return [history[-1]]
         return [m for m in history if m.id > min_id]
@@ -189,8 +188,8 @@ async def test_catch_up_skips_message_a_live_handler_already_queued():
 
     await forward.catch_up()
 
-    queued = [call.args[1][0].id for call in forward._send_history_unit.await_args_list]
-    assert queued == [2, 4]  # 3 was taken by the live handler
+    queued = [call.args[1].id for call in forward._forward_message.await_args_list]
+    assert queued == [3, 2, 4]  # 3 once only, by the live handler
     assert forward._live_seen == set() and forward._catching_up is False
 
 
