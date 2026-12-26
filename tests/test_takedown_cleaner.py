@@ -5,11 +5,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from telethon.errors import FloodWaitError
 from telethon.tl.types import RestrictionReason
 
 from source.core.Telegram import Telegram
 from source.service.Forward import Forward
-from source.service.MessageQueue import MessageQueue
 from source.service.TakedownCleaner import TakedownCleaner, is_takedown_notice
 
 SOURCE = -100111
@@ -68,11 +68,8 @@ def _client(messages):
 async def test_sweep_deletes_only_notices_in_batches():
     notices = [_message(i, COPYRIGHT) for i in range(1, 151)]
     client = _client([_message(500), *notices, _message(501)])
-    queue = MessageQueue(delay=0)
 
-    assert await TakedownCleaner(client, queue, [DEST]).sweep(DEST) == 150
-    await queue.join()
-    await queue.stop()
+    assert await TakedownCleaner(client, [DEST]).sweep(DEST) == 150
 
     calls = [call.args for call in client.delete_messages.await_args_list]
     assert calls == [
@@ -82,8 +79,44 @@ async def test_sweep_deletes_only_notices_in_batches():
 
 
 @pytest.mark.asyncio
+async def test_sweep_deletes_before_the_search_ends(monkeypatch):
+    monkeypatch.setattr("source.service.TakedownCleaner.TAKEDOWN_FLUSH_INTERVAL", 3)
+    client = _client([])
+    deleted_mid_search = []
+
+    async def iter_messages(_chat_id):
+        for message in (_message(9, COPYRIGHT), _message(8), _message(7)):
+            yield message
+        deleted_mid_search.extend(client.delete_messages.await_args_list)
+        yield _message(6)
+
+    client.iter_messages = iter_messages
+
+    assert await TakedownCleaner(client, [DEST]).sweep(DEST) == 1
+    assert [call.args for call in deleted_mid_search] == [(DEST, [9])]
+    client.delete_messages.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_delete_waits_out_a_rate_limit():
+    client = _client([_message(1, COPYRIGHT)])
+    client.delete_messages.side_effect = [FloodWaitError(None, capture=0), None]
+
+    assert await TakedownCleaner(client, [DEST]).sweep(DEST) == 1
+    assert client.delete_messages.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_sweep_without_notices_deletes_nothing():
+    client = _client([_message(1), _message(2)])
+
+    assert await TakedownCleaner(client, [DEST]).sweep(DEST) == 0
+    client.delete_messages.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_run_continues_after_one_chat_fails():
-    cleaner = TakedownCleaner(MagicMock(), MessageQueue(delay=0), [1, 2, 1])
+    cleaner = TakedownCleaner(MagicMock(), [1, 2, 1])
     cleaner.sweep = AsyncMock(side_effect=[RuntimeError("no access"), 0])
     task = asyncio.create_task(cleaner.run())
     await asyncio.sleep(0.01)

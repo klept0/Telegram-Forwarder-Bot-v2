@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Takedown notices waited behind the forward backlog.** Deletions went through the same queue as forwards, and only after the whole destination had been searched, so a backlog or rate limit held them up for hours. They now run on their own, while the search is still going. The log also shows when a search starts, and how many messages it checked and deleted.
+- **Forwarding hit Telegram's hourly limit.** Telegram allows about 2000 forwarded messages per hour, counting each album item. The bot sent them in about 30 minutes and was then blocked for the rest of the hour. Forwards are now spaced at 2 seconds per message (1800 per hour), so a large backlog moves steadily. To change it, edit `FORWARD_SECONDS_PER_MESSAGE` in `source/utils/Constants.py`.
+
 ## [2.7.0] - 2026-12-25
 
 ### Added

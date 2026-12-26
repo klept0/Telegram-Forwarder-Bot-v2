@@ -60,6 +60,7 @@ class MessageForwardService:
     ):
         if reply_to is None:
             reply_to = await self._resolve_reply([message], destination_id)
+        await self._pace(1)
         sent = await self._send_message(destination_id, message, reply_to)
         if on_sent:
             on_sent(message, sent)
@@ -70,10 +71,15 @@ class MessageForwardService:
     ):
         if reply_to is None:
             reply_to = await self._resolve_reply(messages, destination_id)
+        await self._pace(len(messages))
         sent = await self._send_album(destination_id, messages, text, reply_to)
         if on_sent:
             on_sent(messages, sent)
         return sent
+
+    async def _pace(self, count: int) -> None:
+        if self.queue:
+            await self.queue.pace_forward(count)
 
     async def _resolve_reply(self, messages, destination_id):
         if not self.reply_resolver:

@@ -13,15 +13,19 @@ console = Terminal.console
 class MessageQueue:
     """Rate-limited async queue for Telegram messages."""
 
-    def __init__(self, max_concurrent=1, delay=1.0):
+    def __init__(self, max_concurrent=1, delay=1.0, forward_interval=0.0):
         """
         Args:
             max_concurrent: Max concurrent message forwarding (Telegram recommends 1-2 per second).
             delay: Delay in seconds between sending messages.
+            forward_interval: Seconds to allow per forwarded message; an album
+                of 5 takes 5 times as long. See `pace_forward`.
         """
         self.queue = asyncio.Queue()
         self.max_concurrent = max_concurrent
         self.delay = delay
+        self.forward_interval = forward_interval
+        self._next_forward_at = 0.0
         self.current_task = None
         self._workers = []
         self._running = False
@@ -71,6 +75,16 @@ class MessageQueue:
                 if got_item:
                     self.queue.task_done()
                 self.current_task = None
+
+    async def pace_forward(self, count: int) -> None:
+        """Wait until `count` more messages can be forwarded without reaching
+        Telegram's hourly limit. The first forward after a quiet spell isn't
+        delayed. Only forwards call this; deletions have no such limit."""
+        now = asyncio.get_running_loop().time()
+        start = max(now, self._next_forward_at)
+        self._next_forward_at = start + count * self.forward_interval
+        if start > now:
+            await asyncio.sleep(start - now)
 
     async def _run_with_flood_retry(self, func, args):
         """Run a queued task, waiting out Telegram rate limits and short

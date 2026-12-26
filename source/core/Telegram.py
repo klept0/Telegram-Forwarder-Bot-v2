@@ -13,7 +13,7 @@ from source.service.MessageService import MessageService
 from source.service.PhraseWatcher import PhraseWatcher
 from source.service.TakedownCleaner import TakedownCleaner
 from source.utils.Console import Terminal
-from source.utils.Constants import SESSION_PREFIX_PATH
+from source.utils.Constants import FORWARD_SECONDS_PER_MESSAGE, SESSION_PREFIX_PATH
 from source.utils.SessionLock import SessionLock
 
 
@@ -40,7 +40,7 @@ class Telegram:
         self.console = Terminal.console
 
         # Initialize services
-        self.queue = MessageQueue()
+        self.queue = MessageQueue(forward_interval=FORWARD_SECONDS_PER_MESSAGE)
         self.chat_service = ChatService(self.console)
         self.message_service = MessageService(
             self.client, self.console, queue=self.queue
@@ -149,7 +149,6 @@ class Telegram:
         self._live_forward.add_events()
         cleaner = TakedownCleaner(
             self.client,
-            self.queue,
             [config.destinationID for config in forward_config.values()],
         )
         self._cleaner_task = asyncio.create_task(cleaner.run())
