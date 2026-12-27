@@ -14,7 +14,11 @@ from source.service.MessageForwardService import MessageForwardService
 from source.service.MessageQueue import MessageQueue
 from source.service.TakedownCleaner import is_takedown_notice
 from source.utils.Console import Terminal
-from source.utils.Constants import DEFAULT_CHUNK_SIZE, DEFAULT_BATCH_SIZE
+from source.utils.Constants import (
+    DEFAULT_BATCH_SIZE,
+    DEFAULT_CHUNK_SIZE,
+    LIVE_STATUS_INTERVAL,
+)
 from source.utils.DateUtils import DateUtils
 
 console = Terminal.console
@@ -29,6 +33,8 @@ class Forward:
         self.queue = queue
         self.history = HistoryService()
         self.live = LiveProgress()
+        # (source chat, message ID) → post time of live messages not sent yet.
+        self._waiting: dict[tuple[int, int], datetime] = {}
         self.message_forward = MessageForwardService(
             client, queue=self.queue, reply_resolver=self._handle_reply
         )
@@ -95,13 +101,20 @@ class Forward:
         """Queue one message or album, tracking its outcome in `self.live`."""
         ids = [message.id for message in messages]
 
+        def done_waiting() -> None:
+            for message_id in ids:
+                self._waiting.pop((source, message_id), None)
+
         def on_settled() -> None:
+            done_waiting()
             self.live.sent(source, destination_id, ids)
 
         def on_error(error: Exception) -> None:
+            done_waiting()
             self.live.send_failed(source, destination_id, ids, error)
 
         self.live.begin(source, destination_id, ids)
+        self._waiting.update({(source, m.id): m.date for m in messages})
         if len(messages) == 1:
             await self._forward_message(
                 destination_id, messages[0], on_error=on_error, on_settled=on_settled
@@ -110,6 +123,26 @@ class Forward:
             await self._forward_album(
                 destination_id, messages, on_error=on_error, on_settled=on_settled
             )
+
+    async def report_status(self) -> None:
+        """Log how far behind live forwarding is, until cancelled."""
+        while True:
+            await asyncio.sleep(LIVE_STATUS_INTERVAL)
+            stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            console.print(
+                f"{stamp} Live status: {self.backlog_summary()}",
+                markup=False,
+                highlight=False,
+                soft_wrap=True,
+            )
+
+    def backlog_summary(self) -> str:
+        if not self._waiting:
+            return "up to date, nothing waiting"
+        age = datetime.now(timezone.utc) - min(self._waiting.values())
+        minutes = max(int(age.total_seconds() // 60), 0)
+        behind = f"{minutes // 60}h {minutes % 60}m" if minutes >= 60 else f"{minutes}m"
+        return f"{len(self._waiting)} message(s) waiting, oldest posted {behind} ago"
 
     async def catch_up(self) -> int:
         """Forward messages posted while live forwarding was not running.

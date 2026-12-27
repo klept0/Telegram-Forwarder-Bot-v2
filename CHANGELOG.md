@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **The dashboard can run beside the live bot.** With `WEB_CONNECT_TELEGRAM=false` it never connects to Telegram, so it can start automatically without taking the session from the bot. Forwarding configurations can still be viewed and edited. The default is unchanged.
+- **The live log shows how far behind the bot is.** Every 10 minutes it prints how many messages are waiting to be sent and when the oldest was posted, e.g. `Live status: 312 message(s) waiting, oldest posted 14m ago`, or `up to date, nothing waiting`.
 
 ### Fixed
 

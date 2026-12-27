@@ -282,6 +282,16 @@ This applies to every kind of forward. If Telegram still asks the bot to wait,
 it waits and retries instead of dropping the message. Messages you forward by
 hand probably count towards the same limit.
 
+Every 10 minutes the live log shows how far behind the bot is. Each album item
+counts as one message:
+
+```text
+2026-12-27 09:10:00 Live status: 312 message(s) waiting, oldest posted 14m ago
+```
+
+If the age keeps growing from day to day, the sources post more than the bot
+can send.
+
 To change the pace, edit `FORWARD_SECONDS_PER_MESSAGE` in
 `source/utils/Constants.py`.
 
