@@ -1,8 +1,9 @@
 """Live Forward keeps its own resume point and retries failed sends."""
 
-from datetime import datetime, timezone
+import asyncio
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from telethon.errors import BadRequestError
@@ -184,3 +185,43 @@ async def test_queue_retries_a_send_after_a_connection_error():
     await queue.stop()
     assert send.await_count == 2
     on_error.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_backlog_summary_counts_waiting_messages_and_oldest_age():
+    forward = _start(FakeClient(300, {302: BadRequestError(None, "REFUSED")}))
+    start_worker, forward.queue.start = forward.queue.start, AsyncMock()
+    assert forward.backlog_summary() == "up to date, nothing waiting"
+
+    now = datetime.now(timezone.utc)
+    for message_id, minutes in ((301, 134), (302, 5)):
+        message = forward.client.message(message_id)
+        message.date = now - timedelta(minutes=minutes)
+        await forward.message_handler(
+            SimpleNamespace(grouped_id=None, chat_id=SOURCE, message=message)
+        )
+    assert forward.backlog_summary() == "2 message(s) waiting, oldest posted 2h 14m ago"
+
+    # Sent and failed messages both stop counting.
+    await start_worker()
+    await _finish(forward)
+    assert forward.backlog_summary() == "up to date, nothing waiting"
+
+
+@pytest.mark.asyncio
+async def test_status_line_is_logged_while_live_and_stops_after(monkeypatch):
+    from source.core.Telegram import Telegram
+
+    console = MagicMock()
+    monkeypatch.setattr("source.service.Forward.console", console)
+    monkeypatch.setattr("source.service.Forward.LIVE_STATUS_INTERVAL", 0)
+    monkeypatch.setattr("source.core.Telegram.TelegramClient", MagicMock())
+    telegram = Telegram(MagicMock(phone_number="+1"))
+    telegram.start_live_forwarding({SOURCE: SimpleNamespace(destinationID=DEST)})
+    task = telegram._status_task
+    await asyncio.sleep(0.01)
+    telegram.stop_live_forwarding()
+    await asyncio.sleep(0)
+
+    assert "Live status: up to date" in console.print.call_args_list[0].args[0]
+    assert task is not None and task.cancelled()
