@@ -109,10 +109,8 @@ def test_animated_dice_is_emoji():
 
 
 @pytest.mark.asyncio
-async def test_skipping_clutter_and_copyright_notices_together():
-    forward = _forward(
-        skip_types=["emoji", "sticker", "voice", "audio"], skip_keywords=["copyright"]
-    )
+async def test_default_filters_skip_clutter_and_copyright_notices():
+    forward = _forward()  # the default filters
     await _receive(
         forward,
         _message(1, "😂😂"),
@@ -214,11 +212,20 @@ async def test_api_rejects_unknown_type_and_source(saved_config):
     assert error.value.status_code == 404
 
 
-def test_config_saved_before_filters_still_loads(saved_config):
+@pytest.mark.asyncio
+async def test_pair_saved_before_filters_gets_the_defaults(saved_config):
     old = {"sourceID": SOURCE, "destinationID": DEST, "enabled": True}
     with open("resources/forwardConfig.json", "w") as f:
         json.dump([old], f)
-    assert ForwardConfig.read()[0].skip_types == []
+    (config,) = ForwardConfig.read()
+    assert config.skip_types == ["emoji", "sticker", "voice", "audio"]
+    assert config.skip_keywords == ["copyright"]
+    assert set(config.skip_types) <= set(MESSAGE_TYPES)
+
+    # Clearing them in the dashboard sticks.
+    await web_app.set_forward_filters(SOURCE, web_app.ForwardFilters())
+    (config,) = ForwardConfig.read()
+    assert (config.skip_types, config.skip_keywords) == ([], [])
 
 
 def test_dashboard_offers_every_type():

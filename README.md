@@ -249,7 +249,10 @@ Every forward is logged:
 ### Live filters
 
 Live Forward can skip some of a source's messages, which also leaves more of
-Telegram's hourly limit for the rest. In the dashboard, click **Filters** on a
+Telegram's hourly limit for the rest. **By default it skips emoji-only
+messages, stickers, voice messages, audio, and anything containing
+"copyright".** To change that, or to skip nothing, open the dashboard, click
+**Filters** on a
 forwarding configuration and choose:
 
 - **Types:** text, emoji only, photos, videos, GIFs, stickers, voice messages, audio, round

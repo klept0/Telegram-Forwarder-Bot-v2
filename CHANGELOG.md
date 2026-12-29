@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Live filters.** Each source can skip message types (text, emoji-only messages, photos, videos, GIFs, stickers, files and so on) and messages containing given words or phrases, so a busy source stays within Telegram's hourly limit. Set them with **Filters** in the dashboard or `PUT /api/forwards/{source_id}/filters`, then restart live forwarding. They also apply to catch-up and to retries. Nothing is skipped by default.
+- **Live filters.** Each source can skip message types (text, emoji-only messages, photos, videos, GIFs, stickers, files and so on) and messages containing given words or phrases, so a busy source stays within Telegram's hourly limit. Set them with **Filters** in the dashboard or `PUT /api/forwards/{source_id}/filters`, then restart live forwarding. They also apply to catch-up and to retries. **On by default, also for pairs you already have:** emoji-only messages, stickers, voice messages, audio, and anything containing "copyright" are no longer forwarded live until you change the filters.
 - **The live status line shows what came in** since the previous one, by type, and how much the filters skipped.
 - **The dashboard can run beside the live bot.** With `WEB_CONNECT_TELEGRAM=false` it never connects to Telegram, so it can start automatically without taking the session from the bot. Forwarding configurations can still be viewed and edited. The default is unchanged.
 - **The live log shows how far behind the bot is.** Every 10 minutes it prints how many messages are waiting to be sent and when the oldest was posted, e.g. `Live status: 312 message(s) waiting, oldest posted 14m ago`, or `up to date, nothing waiting`.

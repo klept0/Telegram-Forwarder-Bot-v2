@@ -3,7 +3,11 @@ import os.path
 
 from source.dialog.BaseDialog import BaseDialog
 from source.model.Chat import Chat
-from source.utils.Constants import FORWARD_CONFIG_FILE_PATH
+from source.utils.Constants import (
+    DEFAULT_SKIP_KEYWORDS,
+    DEFAULT_SKIP_TYPES,
+    FORWARD_CONFIG_FILE_PATH,
+)
 
 
 class ForwardConfig:
@@ -32,8 +36,11 @@ class ForwardConfig:
         self.dry_run = bool(dry_run)
         self.enabled = bool(enabled)
         # Live Forward only; see source/service/MessageFilter.py.
-        self.skip_types = list(skip_types or [])
-        self.skip_keywords = list(skip_keywords or [])
+        # None (never saved) means the defaults; an empty list means no filter.
+        self.skip_types = list(DEFAULT_SKIP_TYPES if skip_types is None else skip_types)
+        self.skip_keywords = list(
+            DEFAULT_SKIP_KEYWORDS if skip_keywords is None else skip_keywords
+        )
 
     @staticmethod
     def write(forward_config_list):
