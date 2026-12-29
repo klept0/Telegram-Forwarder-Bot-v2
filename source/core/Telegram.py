@@ -50,6 +50,7 @@ class Telegram:
         self._live_forward: Forward | None = None
         self._cleaner_task: asyncio.Task | None = None
         self._status_task: asyncio.Task | None = None
+        self._publish_task: asyncio.Task | None = None
 
     @classmethod
     async def create(cls, credentials):
@@ -154,6 +155,7 @@ class Telegram:
         )
         self._cleaner_task = asyncio.create_task(cleaner.run())
         self._status_task = asyncio.create_task(self._live_forward.report_status())
+        self._publish_task = asyncio.create_task(self._live_forward.publish_status())
         self.status = "Live forwarding"
         return True
 
@@ -169,6 +171,9 @@ class Telegram:
         if self._status_task:
             self._status_task.cancel()
             self._status_task = None
+        if self._publish_task:
+            self._publish_task.cancel()
+            self._publish_task = None
         self.status = "Idle"
         return True
 

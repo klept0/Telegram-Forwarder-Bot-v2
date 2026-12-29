@@ -4,7 +4,7 @@ import os
 import secrets
 import sys
 from contextlib import asynccontextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 # Add the parent directory to Python path so we can import from source
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,6 +22,7 @@ from starlette.requests import Request
 from source.core.Telegram import Telegram
 from source.model.Credentials import Credentials
 from source.model.ForwardConfig import ForwardConfig
+from source.service.LiveStatus import LiveStatus
 from source.service.MessageFilter import MESSAGE_TYPES
 from source.utils.DateUtils import DateUtils
 
@@ -199,8 +200,19 @@ async def get_status():
     uptime = str(uptime_delta).split(".")[0]
 
     if not telegram_client:
+        # The live bot runs in another process; show what it last saved.
+        live = LiveStatus.read_current()
+        if live:
+            running = timedelta(seconds=int(live.updated_at - live.started_at))
+            return StatusResponse(
+                status="Live forwarding",
+                queue_size=live.waiting,
+                current_task=live.backlog,
+                uptime=str(running),
+                active_forwards=live.active_forwards,
+            )
         return StatusResponse(
-            status="Not Initialized",
+            status="Not Initialized" if CONNECT_TELEGRAM else "Live bot not running",
             queue_size=0,
             current_task=None,
             uptime=uptime,

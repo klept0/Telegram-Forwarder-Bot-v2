@@ -1,4 +1,5 @@
 import asyncio
+import time
 from collections import Counter
 from datetime import datetime, timezone
 
@@ -11,6 +12,7 @@ from rich.markup import escape
 from source.service.ForwardProgress import ForwardProgress
 from source.service.HistoryService import HistoryService
 from source.service.LiveProgress import LiveProgress
+from source.service.LiveStatus import LiveStatus
 from source.service.MessageFilter import apply_filters, message_type
 from source.service.MessageForwardService import MessageForwardService
 from source.service.MessageQueue import MessageQueue
@@ -20,6 +22,7 @@ from source.utils.Constants import (
     DEFAULT_BATCH_SIZE,
     DEFAULT_CHUNK_SIZE,
     LIVE_STATUS_INTERVAL,
+    LIVE_STATUS_SAVE_INTERVAL,
 )
 from source.utils.DateUtils import DateUtils
 
@@ -153,6 +156,25 @@ class Forward:
                 highlight=False,
                 soft_wrap=True,
             )
+
+    async def publish_status(self) -> None:
+        """Save the live status for a dashboard in another process, until
+        cancelled."""
+        started_at = time.time()
+        while True:
+            try:
+                LiveStatus(
+                    started_at=started_at,
+                    updated_at=time.time(),
+                    active_forwards=len(self.forward_config_map),
+                    waiting=len(self._waiting),
+                    backlog=self.backlog_summary(),
+                ).save()
+            except OSError as e:
+                console.print(
+                    f"[bold red]Could not save live status:[/bold red] {escape(str(e))}"
+                )
+            await asyncio.sleep(LIVE_STATUS_SAVE_INTERVAL)
 
     def backlog_summary(self) -> str:
         if not self._waiting:
