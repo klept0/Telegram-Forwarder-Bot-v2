@@ -252,8 +252,9 @@ Live Forward can skip some of a source's messages, which also leaves more of
 Telegram's hourly limit for the rest. In the dashboard, click **Filters** on a
 forwarding configuration and choose:
 
-- **Types:** text, photos, videos, GIFs, stickers, voice messages, audio, round
-  videos, files, polls, or other. Text with a link preview counts as text.
+- **Types:** text, emoji only, photos, videos, GIFs, stickers, voice messages, audio, round
+  videos, files, polls, or other. Text with a link preview counts as text, and
+  so does text that merely includes emoji.
 - **Words or phrases:** a message containing any of them is skipped, in upper
   or lower case, anywhere in the text or caption.
 

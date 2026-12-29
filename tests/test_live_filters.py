@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
-from telethon.tl.types import MessageMediaWebPage, WebPageEmpty
+from telethon.tl.types import MessageMediaDice, MessageMediaWebPage, WebPageEmpty
 
 import web.app as web_app
 from source.model.ForwardConfig import ForwardConfig
@@ -78,6 +78,12 @@ async def _receive(forward, *messages):
     ("message", "expected"),
     [
         (_message(1, "hi"), "text"),
+        (_message(1, ""), "text"),
+        (_message(1, "123"), "text"),
+        (_message(1, "nice 🔥"), "text"),
+        (_message(1, "🔥 ❤️\n👍🏽"), "emoji"),
+        (_message(1, "👨\u200d👩\u200d👧 🇺🇸 1️⃣"), "emoji"),
+        (_message(1, "🔥", photo=True), "photo"),
         (_message(1, photo=True), "photo"),
         (_message(1, video=True, document=True), "video"),
         (_message(1, gif=True, video=True, document=True), "gif"),
@@ -94,6 +100,32 @@ def test_link_preview_with_a_photo_is_text():
     message = _message(1, "https://example.com", photo=True)
     message.media = MessageMediaWebPage(webpage=WebPageEmpty(id=1))
     assert message_type(message) == "text"
+
+
+def test_animated_dice_is_emoji():
+    message = _message(1)
+    message.media = MessageMediaDice(value=3, emoticon="🎲")
+    assert message_type(message) == "emoji"
+
+
+@pytest.mark.asyncio
+async def test_skipping_clutter_and_copyright_notices_together():
+    forward = _forward(
+        skip_types=["emoji", "sticker", "voice", "audio"], skip_keywords=["copyright"]
+    )
+    await _receive(
+        forward,
+        _message(1, "😂😂"),
+        _message(2, sticker=True, document=True),
+        _message(3, voice=True, document=True),
+        _message(4, audio=True, document=True),
+        _message(5, "Removed for COPYRIGHT reasons"),
+        _message(6, "© Copyright 2026", video=True),
+        _message(7, "good news 😂"),
+        _message(8, "caption", video=True),
+        _message(9, document=True),
+    )
+    assert _sent_ids(forward) == [7, 8, 9]
 
 
 def test_album_drops_skipped_types_but_a_keyword_drops_it_all():
