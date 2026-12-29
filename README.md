@@ -358,7 +358,7 @@ Only one process can use an account, so choose how to run it:
 | Setting | `WEB_CONNECT_TELEGRAM=false` | default |
 | View and edit pairs | ✅ restart the bot to apply changes | ✅ stop and start forwarding to apply changes |
 | List chats, keyword forward, start/stop forwarding | — | ✅ |
-| Status shown | "Not Initialized" (the dashboard's own state, not the bot's) | Live status and queue |
+| Status shown | The live bot's status and queue, or "Live bot not running" | Live status and queue |
 
 **With Docker**, run it beside the bot with the
 [override file](#live-forwarding-without-the-menu), or instead of the bot:
@@ -442,6 +442,7 @@ retries every 30 seconds until you close the menu.
 | `resources/forward_progress.json` | Resume points for history forwards, and the messages to retry | The next run starts from the beginning |
 | `resources/history.json` | Source → destination message IDs, used to thread replies and skip messages already sent | Replies to earlier forwards aren't threaded |
 | `resources/live_state.json` | Where Live Forward got to for each pair, and the live sends to retry | The next Live Forward start doesn't catch up |
+| `resources/live_status.json` | What the dashboard shows about the live bot | Recreated within 10 seconds while live forwarding runs |
 | `resources/history.jsonl` | Mappings added since the bot last started; merged into `history.json` on the next start | The newest mappings are lost |
 | `logs/phrase_*.md` | Phrase-watch output | Recreated on the next match |
 | `.env` | Web dashboard settings, including your API key | The dashboard refuses API requests |
@@ -460,7 +461,8 @@ All of these are gitignored.
 | Re-running a range forwards nothing | That range already completed. Use **Clear Forward Progress Cache** to redo it. |
 | A forwarded reply isn't shown as a reply | Its original wasn't forwarded (e.g. outside the date range), so it was forwarded normally. |
 | Asked for a login code again | The session was deleted or revoked (Telegram → Settings → Devices). Log in again. |
-| Dashboard shows "Not Initialized" | Expected with `WEB_CONNECT_TELEGRAM=false`. Otherwise there is no logged-in session yet, or the bot is using the account: complete the [first run](#first-run) or stop the bot, then restart the dashboard. |
+| Dashboard shows "Not Initialized" | There is no logged-in session yet, or the bot is using the account: complete the [first run](#first-run) or stop the bot, then restart the dashboard. |
+| Dashboard shows "Live bot not running" | The bot hasn't saved its status for a minute. Check that `--live` is running, and look at its log. |
 | API returns `503` "missing API_KEY" | Set `API_KEY` in `.env` and restart the dashboard. |
 | API returns `401` | Wrong key. The page asks for it again. |
 | Start Forwarding says "No enabled forwarding configurations" | Add a configuration, or enable one. |

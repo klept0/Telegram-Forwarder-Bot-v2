@@ -7,6 +7,7 @@ IGNORE_CHATS_FILE_PATH = f"{RESOURCE_FILE_PATH}/ignoreChats.json"
 WANTED_USER_FILE_PATH = f"{RESOURCE_FILE_PATH}/wantedUser.json"
 FORWARD_PROGRESS_FILE_PATH = f"{RESOURCE_FILE_PATH}/forward_progress.json"
 LIVE_STATE_FILE_PATH = f"{RESOURCE_FILE_PATH}/live_state.json"
+LIVE_STATUS_FILE_PATH = f"{RESOURCE_FILE_PATH}/live_status.json"
 
 MEDIA_FOLDER_PATH = "media"
 PHRASE_LOG_FOLDER_PATH = "logs"
@@ -20,6 +21,8 @@ DEFAULT_BATCH_SIZE = 50  # Messages to process before saving progress
 DELETE_BATCH_SIZE = 100  # Telegram's max message IDs per delete request
 CONNECTION_RETRY_DELAYS = (5, 15, 30, 60)  # Seconds between retries while offline
 LIVE_STATUS_INTERVAL = 10 * 60  # Seconds between live forwarding status lines
+LIVE_STATUS_SAVE_INTERVAL = 10  # Seconds between status saves for the dashboard
+LIVE_STATUS_MAX_AGE = 60  # Seconds until a saved status means the bot is down
 TAKEDOWN_SWEEP_INTERVAL = 24 * 60 * 60  # Seconds between destination sweeps
 TAKEDOWN_FLUSH_INTERVAL = 1000  # Messages searched before deleting a partial batch
 # Messages containing one of these are deleted from live destinations.

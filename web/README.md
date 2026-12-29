@@ -31,7 +31,8 @@ it starts without a Telegram connection and shows "Not Initialized".
 
 To keep the dashboard running beside the live bot, set
 `WEB_CONNECT_TELEGRAM=false`. It then never takes the Telegram session, so the
-bot can always start. You can still view and edit forwarding configurations
+bot can always start. It shows the status the bot saves every 10 seconds, or
+"Live bot not running" if there is none. You can still view and edit forwarding configurations
 (restart the bot to apply them); listing chats, keyword forwarding and
 starting or stopping live forwarding are unavailable.
 

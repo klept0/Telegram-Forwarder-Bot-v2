@@ -228,9 +228,12 @@
             return response;
         }
 
-        async function refreshStatus() {
+        async function refreshStatus(automatic = false) {
             try {
                 const response = await apiFetch('/api/status');
+                if (!response.ok) {
+                    throw new Error('Status request failed');
+                }
                 const data = await response.json();
                 document.getElementById('bot-status').textContent = data.status;
                 document.getElementById('active-forwards').textContent = data.active_forwards;
@@ -238,9 +241,19 @@
                 document.getElementById('current-task').textContent = data.current_task || 'None';
                 document.getElementById('uptime').textContent = data.uptime || '00:00:00';
             } catch (error) {
-                showAlert('Failed to refresh status', 'error');
+                document.getElementById('bot-status').textContent = 'Unknown (dashboard not responding)';
+                if (!automatic) {
+                    showAlert('Failed to refresh status', 'error');
+                }
             }
         }
+
+        // Skipped without a saved key, which would open the key prompt again.
+        setInterval(() => {
+            if (!document.hidden && localStorage.getItem('tfb_api_key')) {
+                refreshStatus(true);
+            }
+        }, 10000);
 
         async function runKeywordForward(event) {
             event.preventDefault();
