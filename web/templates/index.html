@@ -95,16 +95,32 @@
                             <tr>
                                 <th>Source</th>
                                 <th>Destination</th>
+                                <th>Live filters</th>
                                 <th>Status</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody id="forwards-body">
-                            <tr><td colspan="4">Loading...</td></tr>
+                            <tr><td colspan="5">Loading...</td></tr>
                         </tbody>
                     </table>
                 </div>
             </details>
+        </div>
+
+        <div class="section" id="filters-form" style="display: none;">
+            <h2>Live Filters</h2>
+            <p>Live forwarding from <strong id="filters-source"></strong> skips:</p>
+            <form onsubmit="saveFilters(event)">
+                <div class="form-group checkbox-group" id="filters-types"></div>
+                <div class="form-group">
+                    <label for="filters-keywords">Messages containing any of these words or phrases (one per line)</label>
+                    <textarea id="filters-keywords" rows="4"></textarea>
+                </div>
+                <p class="muted">Restart live forwarding after saving for the change to apply.</p>
+                <button type="submit" class="btn">Save Filters</button>
+                <button type="button" class="btn" onclick="hideFilters()">Cancel</button>
+            </form>
         </div>
 
         <div class="section" id="add-form" style="display: none;">
@@ -257,14 +273,71 @@
             }
         }
 
+        const MESSAGE_TYPES = {
+            text: 'Text', emoji: 'Emoji only', photo: 'Photos', video: 'Videos', gif: 'GIFs',
+            sticker: 'Stickers', voice: 'Voice messages', audio: 'Audio',
+            video_note: 'Round videos', document: 'Files', poll: 'Polls',
+            other: 'Other (locations, contacts, …)'
+        };
+        let forwardsBySource = {};
+        let filtersSourceId = null;
+
+        function describeFilters(forward) {
+            const skipped = forward.skip_types.map(type => MESSAGE_TYPES[type] || type)
+                .concat(forward.skip_keywords.map(keyword => `"${keyword}"`));
+            return skipped.length ? `Skips ${skipped.join(', ')}` : 'None';
+        }
+
+        function showFilters(sourceId) {
+            const forward = forwardsBySource[sourceId];
+            filtersSourceId = sourceId;
+            document.getElementById('filters-source').textContent = forward.source_name;
+            document.getElementById('filters-types').innerHTML = Object.entries(MESSAGE_TYPES).map(([type, label]) => `
+                <label><input type="checkbox" value="${type}" ${forward.skip_types.includes(type) ? 'checked' : ''}> ${label}</label>
+            `).join('');
+            document.getElementById('filters-keywords').value = forward.skip_keywords.join('\n');
+            const form = document.getElementById('filters-form');
+            form.style.display = 'block';
+            form.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function hideFilters() {
+            document.getElementById('filters-form').style.display = 'none';
+        }
+
+        async function saveFilters(event) {
+            event.preventDefault();
+            const checked = document.querySelectorAll('#filters-types input:checked');
+            try {
+                const response = await apiFetch(`/api/forwards/${filtersSourceId}/filters`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        skip_types: Array.from(checked, input => input.value),
+                        skip_keywords: document.getElementById('filters-keywords').value.split('\n')
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok) {
+                    throw new Error('Failed to save filters');
+                }
+                showAlert(result.message);
+                hideFilters();
+                loadForwards();
+            } catch (error) {
+                showAlert('Failed to save filters', 'error');
+            }
+        }
+
         async function loadForwards() {
             try {
                 const response = await apiFetch('/api/forwards');
                 const forwards = await response.json();
                 const tbody = document.getElementById('forwards-body');
+                forwardsBySource = Object.fromEntries(forwards.map(f => [f.source_id, f]));
 
                 if (!forwards.length) {
-                    tbody.innerHTML = '<tr><td colspan="4">No forwarding configurations found</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="5">No forwarding configurations found</td></tr>';
                     return;
                 }
 
@@ -272,9 +345,11 @@
                     <tr>
                         <td>${escapeHtml(forward.source_name)} (${escapeHtml(forward.source_id)})</td>
                         <td>${escapeHtml(forward.destination_name)} (${escapeHtml(forward.destination_id)})</td>
+                        <td>${escapeHtml(describeFilters(forward))}</td>
                         <td><span style="color:${forward.enabled ? 'green' : 'red'}">${forward.enabled ? 'Enabled' : 'Disabled'}</span></td>
                         <td>
                             <button class="btn" onclick="toggleForward(${Number(forward.source_id)})">${forward.enabled ? 'Disable' : 'Enable'}</button>
+                            <button class="btn" onclick="showFilters(${Number(forward.source_id)})">Filters</button>
                             <button class="btn btn-danger" onclick="deleteForward(${Number(forward.source_id)})">Delete</button>
                         </td>
                     </tr>

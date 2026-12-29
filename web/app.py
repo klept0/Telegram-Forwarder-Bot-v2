@@ -9,7 +9,7 @@ from datetime import date, datetime
 # Add the parent directory to Python path so we can import from source
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Literal, Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
@@ -22,6 +22,7 @@ from starlette.requests import Request
 from source.core.Telegram import Telegram
 from source.model.Credentials import Credentials
 from source.model.ForwardConfig import ForwardConfig
+from source.service.MessageFilter import MESSAGE_TYPES
 from source.utils.DateUtils import DateUtils
 
 # Docker Compose substitutes .env into the container's real environment, but
@@ -63,6 +64,19 @@ class ForwardConfigCreate(BaseModel):
     destination_id: int
     destination_name: str
     enabled: bool = True
+
+
+class ForwardFilters(BaseModel):
+    """What live forwarding skips. Both lists replace the saved ones."""
+
+    skip_types: List[Literal[MESSAGE_TYPES]] = []
+    skip_keywords: List[str] = []
+
+    @field_validator("skip_keywords")
+    @classmethod
+    def _clean_keywords(cls, value: List[str]) -> List[str]:
+        # A blank keyword would match, and so skip, every message.
+        return list(dict.fromkeys(k.strip() for k in value if k.strip()))
 
 
 class StatusResponse(BaseModel):
@@ -251,6 +265,8 @@ async def get_forwards():
                 "destination_id": f.destinationID,
                 "destination_name": f.destinationName,
                 "enabled": f.enabled,
+                "skip_types": f.skip_types,
+                "skip_keywords": f.skip_keywords,
             }
             for f in forwards
         ]
@@ -323,6 +339,29 @@ async def toggle_forward(source_id: int):
 
         ForwardConfig.write(existing)
         return {"message": "Forward configuration updated successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.put("/api/forwards/{source_id}/filters", dependencies=[Depends(verify_api_key)])
+async def set_forward_filters(source_id: int, filters: ForwardFilters):
+    """Replace the live filters of a source. Applies at the next live start."""
+    try:
+        existing = ForwardConfig.read()
+        matching = [f for f in existing if f.sourceID == source_id]
+        if not matching:
+            raise HTTPException(
+                status_code=404, detail="Forward configuration not found"
+            )
+        for config in matching:
+            config.skip_types = list(dict.fromkeys(filters.skip_types))
+            config.skip_keywords = filters.skip_keywords
+        ForwardConfig.write(existing)
+        return {
+            "message": "Filters saved. Restart live forwarding for them to apply."
+        }
     except HTTPException:
         raise
     except Exception as e:

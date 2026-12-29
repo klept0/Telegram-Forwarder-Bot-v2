@@ -3,7 +3,11 @@ import os.path
 
 from source.dialog.BaseDialog import BaseDialog
 from source.model.Chat import Chat
-from source.utils.Constants import FORWARD_CONFIG_FILE_PATH
+from source.utils.Constants import (
+    DEFAULT_SKIP_KEYWORDS,
+    DEFAULT_SKIP_TYPES,
+    FORWARD_CONFIG_FILE_PATH,
+)
 
 
 class ForwardConfig:
@@ -18,6 +22,8 @@ class ForwardConfig:
         timezone_name="UTC",
         dry_run=False,
         enabled=True,
+        skip_types=None,
+        skip_keywords=None,
         **kwargs,
     ):
         self.sourceID = sourceID
@@ -29,6 +35,12 @@ class ForwardConfig:
         self.timezone_name = timezone_name or "UTC"
         self.dry_run = bool(dry_run)
         self.enabled = bool(enabled)
+        # Live Forward only; see source/service/MessageFilter.py.
+        # None (never saved) means the defaults; an empty list means no filter.
+        self.skip_types = list(DEFAULT_SKIP_TYPES if skip_types is None else skip_types)
+        self.skip_keywords = list(
+            DEFAULT_SKIP_KEYWORDS if skip_keywords is None else skip_keywords
+        )
 
     @staticmethod
     def write(forward_config_list):
@@ -93,4 +105,9 @@ class ForwardConfig:
                 date_parts.append("dry-run")
             date_info = f" ({' '.join(date_parts)})"
         disabled = "" if self.enabled else " [disabled]"
-        return f'"{self.sourceName}" → "{self.destinationName}"{date_info}{disabled}'
+        skipped = self.skip_types + [f'"{k}"' for k in self.skip_keywords]
+        filters = f" [live skips: {', '.join(skipped)}]" if skipped else ""
+        return (
+            f'"{self.sourceName}" → "{self.destinationName}"'
+            f"{date_info}{filters}{disabled}"
+        )

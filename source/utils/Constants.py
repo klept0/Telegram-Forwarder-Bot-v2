@@ -27,6 +27,9 @@ TAKEDOWN_NOTICES = (
     "This message couldn't be displayed on your device due to copyright infringement.",
     "This channel can't be displayed because it violated Telegram's Terms of Service.",
 )
+# Live filters of a pair that has none saved. Types: see MESSAGE_TYPES.
+DEFAULT_SKIP_TYPES = ("emoji", "sticker", "voice", "audio")
+DEFAULT_SKIP_KEYWORDS = ("copyright",)
 MAX_LIVE_SEND_ATTEMPTS = 5  # Refusals before live forwarding drops a message
 # Telegram allows an account about 2000 forwarded messages per hour (each album
 # item counts), then blocks forwarding for the rest of that hour. 2s per message

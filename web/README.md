@@ -79,6 +79,7 @@ starting or stopping live forwarding are unavailable.
 - `POST /api/forwards` - Create new forwarding configuration
 - `DELETE /api/forwards/{source_id}` - Delete forwarding configuration
 - `POST /api/forwards/{source_id}/toggle` - Enable/disable forwarding
+- `PUT /api/forwards/{source_id}/filters` - Replace the live filters: `skip_types` and `skip_keywords`, both lists
 
 ### Control
 

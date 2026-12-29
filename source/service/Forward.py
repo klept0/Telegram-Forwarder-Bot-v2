@@ -1,4 +1,5 @@
 import asyncio
+from collections import Counter
 from datetime import datetime, timezone
 
 from telethon import TelegramClient, events
@@ -10,6 +11,7 @@ from rich.markup import escape
 from source.service.ForwardProgress import ForwardProgress
 from source.service.HistoryService import HistoryService
 from source.service.LiveProgress import LiveProgress
+from source.service.MessageFilter import apply_filters, message_type
 from source.service.MessageForwardService import MessageForwardService
 from source.service.MessageQueue import MessageQueue
 from source.service.TakedownCleaner import is_takedown_notice
@@ -35,6 +37,9 @@ class Forward:
         self.live = LiveProgress()
         # (source chat, message ID) → post time of live messages not sent yet.
         self._waiting: dict[tuple[int, int], datetime] = {}
+        # What came in since the last status line.
+        self._received: Counter[str] = Counter()
+        self._skipped = 0
         self.message_forward = MessageForwardService(
             client, queue=self.queue, reply_resolver=self._handle_reply
         )
@@ -97,8 +102,20 @@ class Forward:
 
     async def _send_live(
         self, source: int, destination_id: int, messages: list[Message]
-    ) -> None:
-        """Queue one message or album, tracking its outcome in `self.live`."""
+    ) -> int:
+        """Filter and queue one message or album, tracking its outcome in
+        `self.live`. Returns how many messages were queued."""
+        self._received.update(message_type(message) for message in messages)
+        kept = apply_filters(messages, self.forward_config_map.get(source))
+        if len(kept) < len(messages):
+            kept_ids = {message.id for message in kept}
+            skipped = [m.id for m in messages if m.id not in kept_ids]
+            self._skipped += len(skipped)
+            # Dealt with, so a later start doesn't come back for them.
+            self.live.sent(source, destination_id, skipped)
+        if not kept:
+            return 0
+        messages = kept
         ids = [message.id for message in messages]
 
         def done_waiting() -> None:
@@ -123,6 +140,7 @@ class Forward:
             await self._forward_album(
                 destination_id, messages, on_error=on_error, on_settled=on_settled
             )
+        return len(messages)
 
     async def report_status(self) -> None:
         """Log how far behind live forwarding is, until cancelled."""
@@ -130,7 +148,7 @@ class Forward:
             await asyncio.sleep(LIVE_STATUS_INTERVAL)
             stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             console.print(
-                f"{stamp} Live status: {self.backlog_summary()}",
+                f"{stamp} Live status: {self.backlog_summary()}; {self.intake_summary()}",
                 markup=False,
                 highlight=False,
                 soft_wrap=True,
@@ -143,6 +161,18 @@ class Forward:
         minutes = max(int(age.total_seconds() // 60), 0)
         behind = f"{minutes // 60}h {minutes % 60}m" if minutes >= 60 else f"{minutes}m"
         return f"{len(self._waiting)} message(s) waiting, oldest posted {behind} ago"
+
+    def intake_summary(self) -> str:
+        """What came in since the last call, by type, and how much was skipped."""
+        types = ", ".join(f"{name} {n}" for name, n in self._received.most_common())
+        summary = f"{self._received.total()} received"
+        if types:
+            summary += f" ({types})"
+        if self._skipped:
+            summary += f", {self._skipped} skipped by filters"
+        self._received.clear()
+        self._skipped = 0
+        return summary
 
     async def catch_up(self) -> int:
         """Forward messages posted while live forwarding was not running.
@@ -211,9 +241,10 @@ class Forward:
         gone = [i for i in failed_ids if i not in found]
         if gone:
             self.live.forget_failed(source, destination_id, gone)
+        queued = 0
         for unit in self._group_albums(messages):
-            await self._send_live(source, destination_id, unit)
-        return len(messages)
+            queued += await self._send_live(source, destination_id, unit)
+        return queued
 
     @staticmethod
     def _group_albums(messages: list[Message]) -> list[list[Message]]:
@@ -265,19 +296,16 @@ class Forward:
                     continue
                 grouped_id = message.grouped_id
                 if album and album[-1].grouped_id != grouped_id:
-                    await self._send_live(source, destination_id, album)
-                    sent += len(album)
+                    sent += await self._send_live(source, destination_id, album)
                     album = []
                 if grouped_id:
                     album.append(message)
                 else:
-                    await self._send_live(source, destination_id, [message])
-                    sent += 1
+                    sent += await self._send_live(source, destination_id, [message])
             if len(chunk) < DEFAULT_CHUNK_SIZE:
                 break
         if album:
-            await self._send_live(source, destination_id, album)
-            sent += len(album)
+            sent += await self._send_live(source, destination_id, album)
         return sent
 
     async def history_handler(self) -> None:

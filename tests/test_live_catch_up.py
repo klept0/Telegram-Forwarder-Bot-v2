@@ -18,6 +18,7 @@ def _message(message_id: int, grouped_id=None):
     message.chat_id = SOURCE
     message.is_reply = False
     message.grouped_id = grouped_id
+    message.media = None  # plain text, which no default filter skips
     return message
 
 
