@@ -246,6 +246,23 @@ Every forward is logged:
 2026-11-16 17:15:06 Forwarded message 1138433 from -1001234567890 as 86396 in -1009876543210
 ```
 
+### Live filters
+
+Live Forward can skip some of a source's messages, which also leaves more of
+Telegram's hourly limit for the rest. In the dashboard, click **Filters** on a
+forwarding configuration and choose:
+
+- **Types:** text, photos, videos, GIFs, stickers, voice messages, audio, round
+  videos, files, polls, or other. Text with a link preview counts as text.
+- **Words or phrases:** a message containing any of them is skipped, in upper
+  or lower case, anywhere in the text or caption.
+
+Then restart live forwarding (`docker compose restart telegram-forwarder` for
+Docker). Messages still waiting at that point are filtered too. In an album,
+only items of a skipped type are left out, but a matching word skips the whole
+album. Skipped messages are not forwarded later if you remove the filter.
+Filters don't affect the other forwarding modes.
+
 ### Takedown notices
 
 While live forwarding runs, the bot searches each destination when it starts
@@ -286,11 +303,12 @@ Every 10 minutes the live log shows how far behind the bot is. Each album item
 counts as one message:
 
 ```text
-2026-12-27 09:10:00 Live status: 312 message(s) waiting, oldest posted 14m ago
+2026-12-27 09:10:00 Live status: 312 message(s) waiting, oldest posted 14m ago; 345 received (photo 200, text 120, sticker 25), 25 skipped by filters
 ```
 
-If the age keeps growing from day to day, the sources post more than the bot
-can send.
+"Received" covers the time since the previous status line. If the age keeps
+growing from day to day, the sources post more than the bot can send: use
+[live filters](#live-filters) to skip some of it.
 
 To change the pace, edit `FORWARD_SECONDS_PER_MESSAGE` in
 `source/utils/Constants.py`.

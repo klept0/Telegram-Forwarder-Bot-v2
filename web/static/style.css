@@ -130,6 +130,16 @@ body {
     margin: 0;
 }
 
+.checkbox-group input[type="checkbox"] {
+    width: auto;
+}
+
+#filters-types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+}
+
 .form-actions {
     grid-column: 1 / -1;
 }
@@ -218,7 +228,7 @@ h1 {
     font-weight: bold;
 }
 
-.form-group input, .form-group select {
+.form-group input, .form-group select, .form-group textarea {
     width: 100%;
     padding: 8px;
     border: 1px solid var(--input-border);

@@ -18,6 +18,8 @@ class ForwardConfig:
         timezone_name="UTC",
         dry_run=False,
         enabled=True,
+        skip_types=None,
+        skip_keywords=None,
         **kwargs,
     ):
         self.sourceID = sourceID
@@ -29,6 +31,9 @@ class ForwardConfig:
         self.timezone_name = timezone_name or "UTC"
         self.dry_run = bool(dry_run)
         self.enabled = bool(enabled)
+        # Live Forward only; see source/service/MessageFilter.py.
+        self.skip_types = list(skip_types or [])
+        self.skip_keywords = list(skip_keywords or [])
 
     @staticmethod
     def write(forward_config_list):
@@ -93,4 +98,9 @@ class ForwardConfig:
                 date_parts.append("dry-run")
             date_info = f" ({' '.join(date_parts)})"
         disabled = "" if self.enabled else " [disabled]"
-        return f'"{self.sourceName}" → "{self.destinationName}"{date_info}{disabled}'
+        skipped = self.skip_types + [f'"{k}"' for k in self.skip_keywords]
+        filters = f" [live skips: {', '.join(skipped)}]" if skipped else ""
+        return (
+            f'"{self.sourceName}" → "{self.destinationName}"'
+            f"{date_info}{filters}{disabled}"
+        )
